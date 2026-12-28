@@ -71,8 +71,8 @@ jobs:
                   applicationId "com.example.ytdlp"
                   minSdk 24
                   targetSdk 34
-                  versionCode 3
-                  versionName "1.2"
+                  versionCode 4
+                  versionName "1.3"
               }
               buildTypes {
                   release { minifyEnabled false }
@@ -121,79 +121,138 @@ jobs:
 
           cat > app/src/main/res/layout/activity_main.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
-          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-              android:orientation="vertical"
-              android:padding="16dp"
+          <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
               android:layout_width="match_parent"
               android:layout_height="match_parent">
 
-              <EditText
-                  android:id="@+id/urlInput"
+              <LinearLayout
+                  android:orientation="vertical"
+                  android:padding="16dp"
                   android:layout_width="match_parent"
-                  android:layout_height="wrap_content"
-                  android:hint="الصق رابط يوتيوب هنا"
-                  android:inputType="textUri" />
+                  android:layout_height="wrap_content">
 
-              <TextView
-                  android:layout_width="match_parent"
-                  android:layout_height="wrap_content"
-                  android:layout_marginTop="8dp"
-                  android:text="اختر الجودة:" />
+                  <EditText
+                      android:id="@+id/urlInput"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:hint="الصق رابط يوتيوب هنا"
+                      android:inputType="textUri" />
 
-              <Spinner
-                  android:id="@+id/qualitySpinner"
-                  android:layout_width="match_parent"
-                  android:layout_height="wrap_content"
-                  android:layout_marginBottom="8dp" />
+                  <Button
+                      android:id="@+id/previewBtn"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="6dp"
+                      android:text="معاينة الفيديو 🔍"
+                      android:enabled="false" />
 
-              <EditText
-                  android:id="@+id/cookiesInput"
-                  android:layout_width="match_parent"
-                  android:layout_height="90dp"
-                  android:hint="(اختياري) الصق محتوى cookies.txt"
-                  android:gravity="top"
-                  android:inputType="textMultiLine" />
+                  <LinearLayout
+                      android:id="@+id/previewCard"
+                      android:orientation="vertical"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="10dp"
+                      android:padding="10dp"
+                      android:background="#1E1E1E"
+                      android:visibility="gone">
 
-              <Button
-                  android:id="@+id/downloadBtn"
-                  android:layout_width="match_parent"
-                  android:layout_height="wrap_content"
-                  android:layout_marginTop="8dp"
-                  android:text="تحميل الفيديو"
-                  android:enabled="false" />
+                      <ImageView
+                          android:id="@+id/thumbImage"
+                          android:layout_width="match_parent"
+                          android:layout_height="200dp"
+                          android:scaleType="centerCrop"
+                          android:adjustViewBounds="true" />
 
-              <ScrollView
-                  android:layout_width="match_parent"
-                  android:layout_height="0dp"
-                  android:layout_weight="1"
-                  android:layout_marginTop="12dp">
+                      <TextView
+                          android:id="@+id/titleText"
+                          android:layout_width="match_parent"
+                          android:layout_height="wrap_content"
+                          android:layout_marginTop="8dp"
+                          android:textStyle="bold"
+                          android:textSize="16sp"
+                          android:textColor="#FFFFFF"
+                          android:text="اسم الفيديو" />
+
+                      <TextView
+                          android:id="@+id/metaText"
+                          android:layout_width="match_parent"
+                          android:layout_height="wrap_content"
+                          android:layout_marginTop="4dp"
+                          android:textSize="13sp"
+                          android:textColor="#AAAAAA"
+                          android:text="القناة • المدة" />
+                  </LinearLayout>
+
+                  <TextView
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="10dp"
+                      android:text="اختر الجودة:" />
+
+                  <Spinner
+                      android:id="@+id/qualitySpinner"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:layout_marginBottom="8dp" />
+
+                  <EditText
+                      android:id="@+id/cookiesInput"
+                      android:layout_width="match_parent"
+                      android:layout_height="80dp"
+                      android:hint="(اختياري) الصق محتوى cookies.txt"
+                      android:gravity="top"
+                      android:inputType="textMultiLine" />
+
+                  <Button
+                      android:id="@+id/downloadBtn"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="8dp"
+                      android:text="تحميل الفيديو"
+                      android:enabled="false" />
+
                   <TextView
                       android:id="@+id/logView"
                       android:layout_width="match_parent"
                       android:layout_height="wrap_content"
+                      android:layout_marginTop="12dp"
                       android:text="جاري تهيئة المحرك..." />
-              </ScrollView>
-          </LinearLayout>
+              </LinearLayout>
+          </ScrollView>
           EOF
 
           cat > app/src/main/java/com/example/ytdlp/MainActivity.kt << 'EOF'
           package com.example.ytdlp
 
+          import android.graphics.Bitmap
+          import android.graphics.BitmapFactory
           import android.os.Bundle
+          import android.view.View
           import android.widget.ArrayAdapter
           import android.widget.Button
           import android.widget.EditText
+          import android.widget.ImageView
+          import android.widget.LinearLayout
           import android.widget.Spinner
           import android.widget.TextView
           import androidx.appcompat.app.AppCompatActivity
           import com.yausername.ffmpeg.FFmpeg
           import com.yausername.youtubedl_android.YoutubeDL
           import com.yausername.youtubedl_android.YoutubeDLRequest
+          import org.json.JSONObject
           import java.io.File
+          import java.net.HttpURLConnection
+          import java.net.URL
           import kotlin.concurrent.thread
 
           class MainActivity : AppCompatActivity() {
               private lateinit var logView: TextView
+              private lateinit var previewCard: LinearLayout
+              private lateinit var thumbImage: ImageView
+              private lateinit var titleText: TextView
+              private lateinit var metaText: TextView
+              private lateinit var previewBtn: Button
+              private lateinit var downloadBtn: Button
               private var engineReady = false
 
               override fun onCreate(savedInstanceState: Bundle?) {
@@ -203,8 +262,13 @@ jobs:
                   val urlInput = findViewById<EditText>(R.id.urlInput)
                   val cookiesInput = findViewById<EditText>(R.id.cookiesInput)
                   val qualitySpinner = findViewById<Spinner>(R.id.qualitySpinner)
-                  val downloadBtn = findViewById<Button>(R.id.downloadBtn)
+                  previewBtn = findViewById(R.id.previewBtn)
+                  downloadBtn = findViewById(R.id.downloadBtn)
                   logView = findViewById(R.id.logView)
+                  previewCard = findViewById(R.id.previewCard)
+                  thumbImage = findViewById(R.id.thumbImage)
+                  titleText = findViewById(R.id.titleText)
+                  metaText = findViewById(R.id.metaText)
 
                   val qualities = listOf(
                       "أفضل جودة متاحة (4K / 8K)" to "bestvideo+bestaudio/best",
@@ -228,6 +292,7 @@ jobs:
                           FFmpeg.getInstance().init(application)
                           runOnUiThread {
                               engineReady = true
+                              previewBtn.isEnabled = true
                               downloadBtn.isEnabled = true
                               logView.text = "المحرك جاهز ✅"
                           }
@@ -238,12 +303,76 @@ jobs:
                       }
                   }
 
-                  downloadBtn.setOnClickListener {
-                      if (!engineReady) {
-                          logView.text = "المحرك لم يكتمل بعد، انتظر قليلاً..."
+                  previewBtn.setOnClickListener {
+                      if (!engineReady) return@setOnClickListener
+                      val url = urlInput.text.toString().trim()
+                      if (url.isEmpty()) {
+                          logView.text = "الصق الرابط أولاً"
                           return@setOnClickListener
                       }
+                      val cookiesText = cookiesInput.text.toString().trim()
 
+                      previewBtn.isEnabled = false
+                      downloadBtn.isEnabled = false
+                      logView.text = "جاري جلب معلومات الفيديو..."
+
+                      thread {
+                          try {
+                              val req = YoutubeDLRequest(url)
+                              req.addOption("--dump-single-json")
+                              req.addOption("--skip-download")
+                              req.addOption("--no-playlist")
+                              req.addOption("--no-warnings")
+
+                              if (cookiesText.isNotEmpty()) {
+                                  val cookieFile = File(filesDir, "cookies.txt")
+                                  cookieFile.writeText(cookiesText)
+                                  req.addOption("--cookies", cookieFile.absolutePath)
+                              }
+
+                              val response = YoutubeDL.getInstance().execute(req)
+                              val rawOut = response.out.trim()
+                              val jsonLine = rawOut.lines().lastOrNull { it.trim().startsWith("{") } ?: rawOut
+                              val json = JSONObject(jsonLine)
+
+                              val title = json.optString("title", "بدون عنوان")
+                              val uploader = json.optString("uploader", json.optString("channel", "غير معروف"))
+                              val duration = json.optLong("duration", 0L)
+                              var thumbUrl = json.optString("thumbnail", "")
+
+                              if (thumbUrl.isEmpty() && json.has("thumbnails")) {
+                                  val arr = json.optJSONArray("thumbnails")
+                                  if (arr != null && arr.length() > 0) {
+                                      thumbUrl = arr.optJSONObject(arr.length() - 1)?.optString("url", "") ?: ""
+                                  }
+                              }
+
+                              val bmp = if (thumbUrl.isNotEmpty()) downloadBitmap(thumbUrl) else null
+
+                              runOnUiThread {
+                                  previewCard.visibility = View.VISIBLE
+                                  titleText.text = title
+                                  metaText.text = "القناة: $uploader  •  المدة: ${formatDuration(duration)}"
+                                  if (bmp != null) thumbImage.setImageBitmap(bmp)
+                                  logView.text = "تم جلب المعاينة ✅ تأكد من الفيديو ثم اضغط تحميل"
+                                  previewBtn.isEnabled = true
+                                  downloadBtn.isEnabled = true
+                              }
+                          } catch (e: Exception) {
+                              runOnUiThread {
+                                  logView.text = "فشل جلب المعاينة ❌\n${e.message}"
+                                  previewBtn.isEnabled = true
+                                  downloadBtn.isEnabled = true
+                              }
+                          }
+                      }
+                  }
+
+                  downloadBtn.setOnClickListener {
+                      if (!engineReady) {
+                          logView.text = "المحرك لم يكتمل بعد..."
+                          return@setOnClickListener
+                      }
                       val url = urlInput.text.toString().trim()
                       if (url.isEmpty()) {
                           logView.text = "الصق الرابط أولاً"
@@ -253,6 +382,7 @@ jobs:
                       val selectedFormat = qualities[qualitySpinner.selectedItemPosition].second
                       val selectedName = qualities[qualitySpinner.selectedItemPosition].first
 
+                      previewBtn.isEnabled = false
                       downloadBtn.isEnabled = false
                       logView.text = "جاري التحضير بجودة: $selectedName ..."
 
@@ -278,16 +408,39 @@ jobs:
 
                               runOnUiThread {
                                   logView.text = "تم التحميل بنجاح ✅\nالجودة: $selectedName\nالمسار:\n${dir.absolutePath}"
+                                  previewBtn.isEnabled = true
                                   downloadBtn.isEnabled = true
                               }
                           } catch (e: Exception) {
                               runOnUiThread {
                                   logView.text = "فشل التحميل ❌\n${e.message}"
+                                  previewBtn.isEnabled = true
                                   downloadBtn.isEnabled = true
                               }
                           }
                       }
                   }
+              }
+
+              private fun downloadBitmap(urlStr: String): Bitmap? {
+                  return try {
+                      val url = URL(urlStr)
+                      val conn = url.openConnection() as HttpURLConnection
+                      conn.connectTimeout = 10000
+                      conn.readTimeout = 10000
+                      conn.setRequestProperty("User-Agent", "Mozilla/5.0")
+                      conn.inputStream.use { BitmapFactory.decodeStream(it) }
+                  } catch (_: Exception) {
+                      null
+                  }
+              }
+
+              private fun formatDuration(sec: Long): String {
+                  if (sec <= 0) return "غير معروفة"
+                  val h = sec / 3600
+                  val m = (sec % 3600) / 60
+                  val s = sec % 60
+                  return if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%d:%02d", m, s)
               }
           }
           EOF
