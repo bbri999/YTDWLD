@@ -71,8 +71,11 @@ jobs:
                   applicationId "com.example.ytdlp"
                   minSdk 24
                   targetSdk 34
-                  versionCode 4
-                  versionName "1.3"
+                  versionCode 5
+                  versionName "2.0"
+                  ndk {
+                      abiFilters 'x86', 'x86_64', 'armeabi-v7a', 'arm64-v8a'
+                  }
               }
               buildTypes {
                   release { minifyEnabled false }
@@ -93,8 +96,8 @@ jobs:
               implementation 'androidx.core:core-ktx:1.12.0'
               implementation 'androidx.appcompat:appcompat:1.6.1'
               implementation 'com.google.android.material:material:1.11.0'
-              implementation 'com.github.yausername.youtubedl-android:library:0.15.0'
-              implementation 'com.github.yausername.youtubedl-android:ffmpeg:0.15.0'
+              implementation 'io.github.junkfood02.youtubedl-android:library:0.17.4'
+              implementation 'io.github.junkfood02.youtubedl-android:ffmpeg:0.17.4'
           }
           EOF
 
@@ -104,10 +107,12 @@ jobs:
               android:extractNativeLibs="true">
               <uses-permission android:name="android.permission.INTERNET" />
               <application
+                  android:name=".App"
                   android:allowBackup="true"
                   android:icon="@mipmap/ic_launcher"
                   android:roundIcon="@mipmap/ic_launcher"
                   android:label="🔻YTDWLD🔻"
+                  android:requestLegacyExternalStorage="true"
                   android:theme="@style/Theme.Material3.Dark.NoActionBar">
                   <activity android:name=".MainActivity" android:exported="true">
                       <intent-filter>
@@ -199,7 +204,7 @@ jobs:
                       android:id="@+id/cookiesInput"
                       android:layout_width="match_parent"
                       android:layout_height="80dp"
-                      android:hint="(اختياري) الصق محتوى cookies.txt"
+                      android:hint="(مهم) الصق محتوى cookies.txt هنا"
                       android:gravity="top"
                       android:inputType="textMultiLine" />
 
@@ -221,6 +226,27 @@ jobs:
           </ScrollView>
           EOF
 
+          cat > app/src/main/java/com/example/ytdlp/App.kt << 'EOF'
+          package com.example.ytdlp
+
+          import android.app.Application
+          import com.yausername.ffmpeg.FFmpeg
+          import com.yausername.youtubedl_android.YoutubeDL
+          import kotlin.concurrent.thread
+
+          class App : Application() {
+              override fun onCreate() {
+                  super.onCreate()
+                  thread {
+                      try {
+                          YoutubeDL.getInstance().init(this)
+                          FFmpeg.getInstance().init(this)
+                      } catch (_: Exception) { }
+                  }
+              }
+          }
+          EOF
+
           cat > app/src/main/java/com/example/ytdlp/MainActivity.kt << 'EOF'
           package com.example.ytdlp
 
@@ -236,7 +262,6 @@ jobs:
           import android.widget.Spinner
           import android.widget.TextView
           import androidx.appcompat.app.AppCompatActivity
-          import com.yausername.ffmpeg.FFmpeg
           import com.yausername.youtubedl_android.YoutubeDL
           import com.yausername.youtubedl_android.YoutubeDLRequest
           import org.json.JSONObject
@@ -286,19 +311,26 @@ jobs:
                   adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
                   qualitySpinner.adapter = adapter
 
+                  // انتظار تهيئة المحرك من كلاس App
                   thread {
-                      try {
-                          YoutubeDL.getInstance().init(application)
-                          FFmpeg.getInstance().init(application)
-                          runOnUiThread {
+                      var attempts = 0
+                      while (attempts < 30) {
+                          try {
+                              YoutubeDL.getInstance().version(this)
                               engineReady = true
+                              break
+                          } catch (_: Exception) {
+                              Thread.sleep(500)
+                              attempts++
+                          }
+                      }
+                      runOnUiThread {
+                          if (engineReady) {
                               previewBtn.isEnabled = true
                               downloadBtn.isEnabled = true
                               logView.text = "المحرك جاهز ✅"
-                          }
-                      } catch (e: Exception) {
-                          runOnUiThread {
-                              logView.text = "فشل التهيئة ❌: ${e.message}"
+                          } else {
+                              logView.text = "فشل تهيئة المحرك ❌ (تأكد من اتصالك بالإنترنت)"
                           }
                       }
                   }
