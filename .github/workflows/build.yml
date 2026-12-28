@@ -1,0 +1,294 @@
+name: Build APK
+on: [push, workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.4'
+
+      - name: Generate Project Files
+        run: |
+          mkdir -p app/src/main/java/com/example/ytdlp
+          mkdir -p app/src/main/res/layout
+
+          cat > gradle.properties << 'EOF'
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          android.enableJetifier=true
+          android.nonTransitiveRClass=true
+          EOF
+
+          cat > settings.gradle << 'EOF'
+          pluginManagement {
+              repositories { google(); mavenCentral(); gradlePluginPortal() }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+                  maven { url 'https://jitpack.io' }
+              }
+          }
+          rootProject.name = "YTDWLD"
+          include ':app'
+          EOF
+
+          cat > build.gradle << 'EOF'
+          plugins {
+              id 'com.android.application' version '8.1.4' apply false
+              id 'org.jetbrains.kotlin.android' version '1.9.0' apply false
+          }
+          EOF
+
+          cat > app/build.gradle << 'EOF'
+          plugins {
+              id 'com.android.application'
+              id 'org.jetbrains.kotlin.android'
+          }
+
+          android {
+              namespace 'com.example.ytdlp'
+              compileSdk 34
+              defaultConfig {
+                  applicationId "com.example.ytdlp"
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName "1.0"
+              }
+              buildTypes {
+                  release { minifyEnabled false }
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+              kotlinOptions { jvmTarget = '17' }
+          }
+
+          dependencies {
+              implementation 'androidx.core:core-ktx:1.12.0'
+              implementation 'androidx.appcompat:appcompat:1.6.1'
+              implementation 'com.google.android.material:material:1.11.0'
+              implementation 'com.github.yausername.youtubedl-android:library:0.15.0'
+              implementation 'com.github.yausername.youtubedl-android:ffmpeg:0.15.0'
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <application
+                  android:allowBackup="true"
+                  android:label="تحميل يوتيوب"
+                  android:theme="@style/Theme.Material3.Dark.NoActionBar">
+                  <activity android:name=".MainActivity" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/res/layout/activity_main.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:orientation="vertical"
+              android:padding="16dp"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent">
+
+              <EditText
+                  android:id="@+id/urlInput"
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:hint="الصق رابط يوتيوب هنا"
+                  android:inputType="textUri" />
+
+              <TextView
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:layout_marginTop="8dp"
+                  android:text="اختر الجودة:" />
+
+              <Spinner
+                  android:id="@+id/qualitySpinner"
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:layout_marginBottom="8dp" />
+
+              <EditText
+                  android:id="@+id/cookiesInput"
+                  android:layout_width="match_parent"
+                  android:layout_height="90dp"
+                  android:hint="(اختياري) الصق محتوى cookies.txt"
+                  android:gravity="top"
+                  android:inputType="textMultiLine" />
+
+              <Button
+                  android:id="@+id/downloadBtn"
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:layout_marginTop="8dp"
+                  android:text="تحميل الفيديو" />
+
+              <ScrollView
+                  android:layout_width="match_parent"
+                  android:layout_height="0dp"
+                  android:layout_weight="1"
+                  android:layout_marginTop="12dp">
+                  <TextView
+                      android:id="@+id/logView"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:text="جاهز..." />
+              </ScrollView>
+          </LinearLayout>
+          EOF
+
+          cat > app/src/main/java/com/example/ytdlp/MainActivity.kt << 'EOF'
+          package com.example.ytdlp
+
+          import android.os.Bundle
+          import android.widget.ArrayAdapter
+          import android.widget.Button
+          import android.widget.EditText
+          import android.widget.Spinner
+          import android.widget.TextView
+          import androidx.appcompat.app.AppCompatActivity
+          import com.yausername.ffmpeg.FFmpeg
+          import com.yausername.youtubedl_android.YoutubeDL
+          import com.yausername.youtubedl_android.YoutubeDLRequest
+          import java.io.File
+          import kotlin.concurrent.thread
+
+          class MainActivity : AppCompatActivity() {
+              private lateinit var logView: TextView
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  setContentView(R.layout.activity_main)
+
+                  val urlInput = findViewById<EditText>(R.id.urlInput)
+                  val cookiesInput = findViewById<EditText>(R.id.cookiesInput)
+                  val qualitySpinner = findViewById<Spinner>(R.id.qualitySpinner)
+                  val downloadBtn = findViewById<Button>(R.id.downloadBtn)
+                  logView = findViewById(R.id.logView)
+
+                  val qualities = listOf(
+                      "أفضل جودة متاحة (4K / 8K)" to "bestvideo+bestaudio/best",
+                      "2160p (4K)" to "bestvideo[height<=2160]+bestaudio/best[height<=2160]",
+                      "1080p (Full HD)" to "bestvideo[height<=1080]+bestaudio/best[height<=1080]",
+                      "720p (HD)" to "bestvideo[height<=720]+bestaudio/best[height<=720]",
+                      "480p (SD)" to "bestvideo[height<=480]+bestaudio/best[height<=480]"
+                  )
+
+                  val adapter = ArrayAdapter(
+                      this,
+                      android.R.layout.simple_spinner_item,
+                      qualities.map { it.first }
+                  )
+                  adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+                  qualitySpinner.adapter = adapter
+
+                  thread {
+                      try {
+                          YoutubeDL.getInstance().init(application)
+                          FFmpeg.getInstance().init(application)
+                          try {
+                              val m = YoutubeDL.getInstance().javaClass.getMethod("updateYoutubeDL", android.content.Context::class.java)
+                              m.invoke(YoutubeDL.getInstance(), application)
+                          } catch (_: Exception) {}
+                          runOnUiThread { logView.text = "المحرك جاهز ✅" }
+                      } catch (e: Exception) {
+                          runOnUiThread { logView.text = "خطأ تهيئة: ${e.message}" }
+                      }
+                  }
+
+                  downloadBtn.setOnClickListener {
+                      val url = urlInput.text.toString().trim()
+                      if (url.isEmpty()) {
+                          logView.text = "الصق الرابط أولاً"
+                          return@setOnClickListener
+                      }
+
+                      val selectedFormat = qualities[qualitySpinner.selectedItemPosition].second
+                      val selectedName = qualities[qualitySpinner.selectedItemPosition].first
+
+                      downloadBtn.isEnabled = false
+                      logView.text = "جاري التحضير بجودة: $selectedName ..."
+
+                      thread {
+                          try {
+                              val dir = File(getExternalFilesDir(null), "YouTubeDownloads").apply { mkdirs() }
+                              val req = YoutubeDLRequest(url)
+                              req.addOption("-o", "${dir.absolutePath}/%(title)s.%(ext)s")
+                              req.addOption("-f", selectedFormat)
+                              req.addOption("--merge-output-format", "mp4")
+                              req.addOption("--no-playlist")
+
+                              val cookiesText = cookiesInput.text.toString().trim()
+                              if (cookiesText.isNotEmpty()) {
+                                  val cookieFile = File(filesDir, "cookies.txt")
+                                  cookieFile.writeText(cookiesText)
+                                  req.addOption("--cookies", cookieFile.absolutePath)
+                              }
+
+                              YoutubeDL.getInstance().execute(req) { progress, _, line ->
+                                  runOnUiThread { logView.text = "تقدم: ${"%.1f".format(progress)}% | $line" }
+                              }
+
+                              runOnUiThread {
+                                  logView.text = "تم التحميل بنجاح ✅\nالجودة: $selectedName\nالمسار:\n${dir.absolutePath}"
+                                  downloadBtn.isEnabled = true
+                              }
+                          } catch (e: Exception) {
+                              runOnUiThread {
+                                  logView.text = "فشل التحميل ❌\n${e.message}"
+                                  downloadBtn.isEnabled = true
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+          EOF
+
+      - name: Build APK
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Find APK
+        run: |
+          echo "Searching for APK..."
+          find . -name "*.apk" -print
+          APK_PATH=$(find . -name "*.apk" | head -n 1)
+          echo "Found APK at: $APK_PATH"
+          echo "APK_PATH=$APK_PATH" >> $GITHUB_ENV
+
+      - name: Upload APK
+        if: env.APK_PATH != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: YTDWLD-APK
+          path: ${{ env.APK_PATH }}
