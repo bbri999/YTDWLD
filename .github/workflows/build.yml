@@ -71,8 +71,8 @@ jobs:
                   applicationId "com.example.ytdlp"
                   minSdk 24
                   targetSdk 34
-                  versionCode 1
-                  versionName "1.0"
+                  versionCode 3
+                  versionName "1.2"
               }
               buildTypes {
                   release { minifyEnabled false }
@@ -82,6 +82,11 @@ jobs:
                   targetCompatibility JavaVersion.VERSION_17
               }
               kotlinOptions { jvmTarget = '17' }
+              packagingOptions {
+                  jniLibs {
+                      useLegacyPackaging = true
+                  }
+              }
           }
 
           dependencies {
@@ -95,11 +100,14 @@ jobs:
 
           cat > app/src/main/AndroidManifest.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+              android:extractNativeLibs="true">
               <uses-permission android:name="android.permission.INTERNET" />
               <application
                   android:allowBackup="true"
-                  android:label="تحميل يوتيوب"
+                  android:icon="@mipmap/ic_launcher"
+                  android:roundIcon="@mipmap/ic_launcher"
+                  android:label="🔻YTDWLD🔻"
                   android:theme="@style/Theme.Material3.Dark.NoActionBar">
                   <activity android:name=".MainActivity" android:exported="true">
                       <intent-filter>
@@ -151,7 +159,8 @@ jobs:
                   android:layout_width="match_parent"
                   android:layout_height="wrap_content"
                   android:layout_marginTop="8dp"
-                  android:text="تحميل الفيديو" />
+                  android:text="تحميل الفيديو"
+                  android:enabled="false" />
 
               <ScrollView
                   android:layout_width="match_parent"
@@ -162,7 +171,7 @@ jobs:
                       android:id="@+id/logView"
                       android:layout_width="match_parent"
                       android:layout_height="wrap_content"
-                      android:text="جاهز..." />
+                      android:text="جاري تهيئة المحرك..." />
               </ScrollView>
           </LinearLayout>
           EOF
@@ -185,6 +194,7 @@ jobs:
 
           class MainActivity : AppCompatActivity() {
               private lateinit var logView: TextView
+              private var engineReady = false
 
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
@@ -216,17 +226,24 @@ jobs:
                       try {
                           YoutubeDL.getInstance().init(application)
                           FFmpeg.getInstance().init(application)
-                          try {
-                              val m = YoutubeDL.getInstance().javaClass.getMethod("updateYoutubeDL", android.content.Context::class.java)
-                              m.invoke(YoutubeDL.getInstance(), application)
-                          } catch (_: Exception) {}
-                          runOnUiThread { logView.text = "المحرك جاهز ✅" }
+                          runOnUiThread {
+                              engineReady = true
+                              downloadBtn.isEnabled = true
+                              logView.text = "المحرك جاهز ✅"
+                          }
                       } catch (e: Exception) {
-                          runOnUiThread { logView.text = "خطأ تهيئة: ${e.message}" }
+                          runOnUiThread {
+                              logView.text = "فشل التهيئة ❌: ${e.message}"
+                          }
                       }
                   }
 
                   downloadBtn.setOnClickListener {
+                      if (!engineReady) {
+                          logView.text = "المحرك لم يكتمل بعد، انتظر قليلاً..."
+                          return@setOnClickListener
+                      }
+
                       val url = urlInput.text.toString().trim()
                       if (url.isEmpty()) {
                           logView.text = "الصق الرابط أولاً"
@@ -274,6 +291,30 @@ jobs:
               }
           }
           EOF
+
+      - name: Generate App Icon
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 - << 'PYEOF'
+          from PIL import Image
+          import os
+
+          if os.path.exists('icon.png'):
+              img = Image.open('icon.png').convert('RGBA')
+              w, h = img.size
+              m = min(w, h)
+              img = img.crop(((w - m)//2, (h - m)//2, (w + m)//2, (h + m)//2))
+          else:
+              print("WARNING: icon.png not found! Creating fallback icon.")
+              img = Image.new('RGBA', (512, 512), (220, 60, 40, 255))
+
+          sizes = {'mdpi': 48, 'hdpi': 72, 'xhdpi': 96, 'xxhdpi': 144, 'xxxhdpi': 192}
+          for d, s in sizes.items():
+              path = f'app/src/main/res/mipmap-{d}'
+              os.makedirs(path, exist_ok=True)
+              img.resize((s, s), Image.LANCZOS).save(f'{path}/ic_launcher.png')
+          print("App icons generated successfully!")
+          PYEOF
 
       - name: Build APK
         run: gradle assembleDebug --no-daemon --stacktrace
